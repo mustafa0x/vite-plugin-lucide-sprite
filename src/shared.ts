@@ -11,7 +11,7 @@ const normalize_path = (value: string) => value.split(path.sep).join('/')
 
 type PackageSetName = 'lucide' | 'simple-icons'
 
-export type IconSetInput = PackageSetName | string | {type: PackageSetName} | {type: 'sprite'; path: string}
+export type IconSetInput = PackageSetName | string | {type: PackageSetName} | {type: 'sprite' | 'folder'; path: string}
 
 export type IconSpritePluginOptions = {
     icon_component_path?: string
@@ -23,7 +23,7 @@ export type IconSpritePluginOptions = {
 
 type ResolvedSet = {
     prefix: string
-    type: PackageSetName | 'sprite'
+    type: PackageSetName | 'sprite' | 'folder'
     path?: string
 }
 
@@ -189,16 +189,21 @@ function resolve_sets(sets: Record<string, IconSetInput> | undefined, root_path:
             }
         }
 
-        if (typeof input === 'object' && input.type === 'sprite' && typeof input.path === 'string' && input.path) {
+        if (
+            typeof input === 'object' &&
+            (input.type === 'sprite' || input.type === 'folder') &&
+            typeof input.path === 'string' &&
+            input.path
+        ) {
             return {
                 prefix,
-                type: 'sprite' as const,
+                type: input.type,
                 path: path.resolve(root_path, input.path),
             }
         }
 
         throw new Error(
-            `Invalid icon set config for "${prefix}". Use "lucide", "simple-icons", a sprite path string, or {type: 'sprite', path: '...'}`
+            `Invalid icon set config for "${prefix}". Use "lucide", "simple-icons", a sprite path string, or {type: 'sprite' | 'folder', path: '...'}`
         )
     })
 }
@@ -243,8 +248,8 @@ function build_svg_sprite(
             continue
         }
 
-        const icons_dir = get_icons_dir(set.type)
-        const strip_title = set.type === 'simple-icons'
+        const icons_dir = set.type === 'folder' ? (set.path as string) : get_icons_dir(set.type)
+        const strip_title = set.type !== 'lucide'
 
         for (const icon_name of requested_ids) {
             const svg_path = path.join(icons_dir, `${icon_name}.svg`)
@@ -254,6 +259,7 @@ function build_svg_sprite(
                 const icon_svg = read_svg_file(svg_path, strip_title)
                 symbols.push(render_symbol(to_symbol_id(full_icon_id), icon_svg.attrs, icon_svg.inner_svg))
             } catch {
+                if (set.type === 'folder') throw new Error(`Icon "${full_icon_id}" was not found at ${svg_path}.`)
                 throw new Error(
                     set.type === 'lucide'
                         ? `Lucide icon "${icon_name}" was not found.`
@@ -334,7 +340,9 @@ export function create_sprite_plugin(user: CreateSpritePluginOptions): Plugin {
             })
         },
         handleHotUpdate(ctx: any) {
-            if (watched_files.includes(normalize_path(ctx.file))) cache = null
+            const file = normalize_path(ctx.file)
+            const in_folder = sets.some(set => set.type === 'folder' && file.startsWith(`${normalize_path(set.path as string)}/`))
+            if (in_folder || watched_files.includes(file)) cache = null
         },
         generateBundle() {
             const {icon_count, sprite} = ensure_sprite()

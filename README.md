@@ -93,6 +93,7 @@ type IconSetInput =
     | string
     | {type: 'lucide' | 'simple-icons'}
     | {type: 'sprite'; path: string}
+    | {type: 'folder'; path: string}
 ```
 
 Examples:
@@ -106,6 +107,10 @@ sets: {
 ```
 
 The sprite-file form expects an SVG that already contains `<symbol>` elements, like your local `icons.svg`.
+
+The folder form reads one `.svg` file per icon, so any icon package or folder of your own works. The path is relative to the project root, and ids may go into subfolders.
+
+As with the other sets, only the drawing is kept: set `fill`, `stroke` and `stroke-width` in `Icon.svelte`.
 
 Bare ids default to the `le` set, so `check` means `le/check`.
 
